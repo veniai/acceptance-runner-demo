@@ -1,0 +1,42 @@
+name: Garden notes pilot check
+on:
+  pull_request:
+    types: [ready_for_review]
+    branches: [main]
+permissions: {}
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the garden notes page
+        run: |
+          set -eu
+          test -f index.html && test ! -L index.html
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class NotesParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.tags = []
+              def handle_starttag(self, tag, attrs):
+                  self.tags.append(tag)
+          source = Path("index.html").read_text(encoding="utf-8")
+          parser = NotesParser()
+          parser.feed(source)
+          assert {"html", "title", "h1", "p"}.issubset(parser.tags)
+          assert "Garden notes" in source
+          PY
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
