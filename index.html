@@ -1,6 +1,70 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Garden notes</title>
-<h1>Garden notes</h1><p>Water the seedlings in the morning.</p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garden notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      background: #f4f2e7;
+      color: #233429;
+      font-family: system-ui, sans-serif;
+    }
+
+    body {
+      margin: 0;
+    }
+
+    main {
+      box-sizing: border-box;
+      max-width: 45rem;
+      margin-inline: auto;
+      padding: clamp(2rem, 8vw, 5rem) clamp(1rem, 5vw, 2rem);
+    }
+
+    h1 {
+      margin: 0 0 1.5rem;
+      font: 600 clamp(2.5rem, 8vw, 4rem) / 1.05 Georgia, serif;
+      letter-spacing: -0.045em;
+    }
+
+    article {
+      padding: clamp(1.25rem, 5vw, 2rem);
+      border: 1px solid #c8d2bc;
+      border-radius: 1rem;
+      background: #fcfcf5;
+    }
+
+    h2 {
+      margin: 0.75rem 0 0.5rem;
+      font-size: 1.5rem;
+    }
+
+    p {
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    .time {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 0.5rem;
+      background: #e2ebd9;
+      color: #304b31;
+      font-size: 0.9rem;
+      font-weight: 650;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Garden notes</h1>
+    <article aria-labelledby="seedling-care">
+      <span class="time">Morning</span>
+      <h2 id="seedling-care">Seedling care</h2>
+      <p>Water the seedlings before the soil warms up.</p>
+    </article>
+  </main>
+</body>
 </html>
