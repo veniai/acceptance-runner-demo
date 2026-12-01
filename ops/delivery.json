@@ -1,9 +1,11 @@
 {
     "repo": "veniai/acceptance-runner-demo",
+    "target": "merged",
     "internal": ["README.md"],
     "check": { "workflow": "check.yml", "job": "check" },
     "review": { "points": "ops/review.md" },
     "acceptance": {
+        "ownerConfirm": true,
         "visual": {
             "paths": ["index.html"],
             "workflow": "visual.yml",
