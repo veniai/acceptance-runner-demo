@@ -1,11 +1,45 @@
-name: Demo check
-on: [push, pull_request, workflow_dispatch]
-permissions:
-  contents: read
+name: Garden notes check
+on:
+  workflow_dispatch:
+    inputs:
+      pr: {description: Pull request number, required: true, type: string}
+      request: {description: Acceptance request, required: true, type: string}
+      dispatch_attempt: {description: Dispatch attempt, required: true, type: string}
+      base: {description: Trusted main revision, required: true, type: string}
+      head: {description: Candidate commit, required: true, type: string}
+      tree: {description: Exact candidate tree, required: true, type: string}
+run-name: "check ${{ inputs.pr }} ${{ inputs.request }} ${{ inputs.head }} ${{ inputs.base }} ${{ inputs.tree }}"
+permissions: {contents: read}
+concurrency:
+  group: garden-notes-full-check
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Verify demo runner
-        run: echo "Public demo runner ready"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate the exact static candidate
+        env:
+          PR_NUMBER: ${{ inputs.pr }}
+          REQUEST: ${{ inputs.request }}
+          DISPATCH_ATTEMPT: ${{ inputs.dispatch_attempt }}
+          BASE: ${{ inputs.base }}
+          CANDIDATE: ${{ inputs.head }}
+          TREE: ${{ inputs.tree }}
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$BASE" ]] || exit 1
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$DISPATCH_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$REQUEST" =~ ^[a-f0-9]{64}$ && "$BASE" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ && "$TREE" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE" || exit 1
+          [[ "$(git rev-parse "$CANDIDATE^{tree}")" == "$TREE" ]] || exit 1
+          [[ "$(git ls-tree "$CANDIDATE" -- index.html | cut -d ' ' -f 1)" == 100644 ]] || exit 1
+          git show "$CANDIDATE:index.html" > "$RUNNER_TEMP/candidate.html" || exit 1
+          python3 scripts/check-page.py "$RUNNER_TEMP/candidate.html" || exit 1

@@ -2,66 +2,48 @@ name: Garden visual comparison
 on:
   workflow_dispatch:
     inputs:
-      pr: {description: Pull request number, required: true}
-      request: {description: Review request ID, required: true}
-      base: {description: Base commit, required: true}
-      head: {description: Candidate commit, required: true}
+      pr: {description: Pull request number, required: true, type: string}
+      request: {description: Acceptance request, required: true, type: string}
+      base: {description: Trusted main revision, required: true, type: string}
+      head: {description: Candidate commit, required: true, type: string}
 run-name: "visual ${{ inputs.pr }} ${{ inputs.request }} ${{ inputs.head }} ${{ inputs.base }}"
 permissions: {contents: read}
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 1
-      matrix: {side: [base, head]}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs[matrix.side] }}
-          persist-credentials: false
-      - name: Stage static page
-        run: |
-          test -f index.html && test ! -L index.html
-          mkdir static
-          cp index.html static/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: static-${{ matrix.side }}
-          path: static/index.html
-          retention-days: 1
   capture:
-    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v4
-        with: {name: static-base, path: base}
-      - uses: actions/download-artifact@v4
-        with: {name: static-head, path: head}
-      - name: Capture trusted comparison
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Capture the two exact static pages
         env:
-          PR: ${{ inputs.pr }}
-          TICKET: ${{ inputs.request }}
+          PR_NUMBER: ${{ inputs.pr }}
+          REQUEST: ${{ inputs.request }}
           BASE: ${{ inputs.base }}
-          HEAD: ${{ inputs.head }}
+          CANDIDATE: ${{ inputs.head }}
+        shell: bash
         run: |
-          set -eu
-          test "$BASE" = "$GITHUB_SHA"
-          mkdir pictures
+          set -eu -o pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$BASE" ]] || exit 1
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$REQUEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ && "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE" || exit 1
+          mkdir -p "$RUNNER_TEMP/demo-pages/base" "$RUNNER_TEMP/demo-pages/head" || exit 1
           for side in base head; do
-            python3 -m http.server 8321 --bind 127.0.0.1 --directory "$side" >/dev/null 2>&1 &
-            server=$!
-            for try in {1..20}; do curl -fsS http://127.0.0.1:8321/ >/dev/null && break; sleep 1; done
-            google-chrome --headless --disable-gpu --no-proxy-server --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --user-data-dir="$RUNNER_TEMP/$side-browser" --window-size=800,600 --screenshot="$PWD/pictures/$side-home.png" http://127.0.0.1:8321/
-            kill "$server"
-            wait "$server" || true
+            commit="$BASE"
+            [[ "$side" == base ]] || commit="$CANDIDATE"
+            [[ "$(git ls-tree "$commit" -- index.html | cut -d ' ' -f 1)" == 100644 ]] || exit 1
+            page="$RUNNER_TEMP/demo-pages/$side/index.html"
+            git show "$commit:index.html" > "$page" || exit 1
+            python3 scripts/check-page.py "$page" || exit 1
           done
-          python3 - <<'PYTHON'
-          import hashlib,json,os,pathlib
-          digest=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          env=os.environ
-          output=pathlib.Path("pictures")
-          record=dict(repo=env["GITHUB_REPOSITORY"],pr=int(env["PR"]),request=env["TICKET"],base=env["BASE"],head=env["HEAD"],run=int(env["GITHUB_RUN_ID"]),attempt=int(env["GITHUB_RUN_ATTEMPT"]),images={p.name:digest(p) for p in output.glob("*.png")},builds={v:{"index.html":digest(pathlib.Path(v,"index.html"))} for v in ["base","head"]})
-          (output/"manifest.json").write_text(json.dumps(record,sort_keys=True))
-          PYTHON
-      - uses: actions/upload-artifact@v4
-        with: {name: screenshots, path: pictures/, retention-days: 1}
+          python3 scripts/capture-visual.py "$RUNNER_TEMP/demo-pages" pictures
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screenshots-${{ github.run_attempt }}
+          path: pictures/
+          if-no-files-found: error
+          retention-days: 1

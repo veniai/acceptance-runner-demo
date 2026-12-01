@@ -1,0 +1,14 @@
+{
+    "repo": "veniai/acceptance-runner-demo",
+    "internal": ["README.md"],
+    "check": { "workflow": "check.yml", "job": "check" },
+    "review": { "points": "ops/review.md" },
+    "acceptance": {
+        "visual": {
+            "paths": ["index.html"],
+            "workflow": "visual.yml",
+            "scripts": ["scripts/check-page.py", "scripts/capture-visual.py"],
+            "artifact": "screenshots"
+        }
+    }
+}
