@@ -6,7 +6,7 @@ on:
       request: {description: Review request ID, required: true}
       base: {description: Base commit, required: true}
       head: {description: Candidate commit, required: true}
-run-name: "Preview PR ${{ inputs.pr }} request ${{ inputs.request }}"
+run-name: "visual ${{ inputs.pr }} ${{ inputs.request }} ${{ inputs.head }} ${{ inputs.base }}"
 permissions: {contents: read}
 jobs:
   build:
